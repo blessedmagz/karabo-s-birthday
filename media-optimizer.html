@@ -1,0 +1,26 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Photo optimizer</title>
+<style>body{font:16px/1.6 system-ui,sans-serif;max-width:720px;margin:0 auto;padding:24px;background:#faf4e9;color:#3b2a2e}h1{font:600 28px Georgia,serif;color:#4b0f20}
+.box{border:2px dashed #cfae68;border-radius:16px;padding:28px;text-align:center;background:#fffaf1}label{display:inline-block;margin:6px 14px 6px 0}
+button,.dl{background:#4b0f20;color:#fff;border:0;border-radius:99px;padding:10px 22px;font:600 15px system-ui;cursor:pointer;text-decoration:none;display:inline-block}
+.row{display:flex;gap:14px;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid #e6d9c4;flex-wrap:wrap}small{color:#8a7a6e}</style></head><body>
+<h1>Photo optimizer</h1>
+<p>Makes your photos much lighter for mobile data <b>without visible quality loss</b>. Everything happens on your own computer: nothing is uploaded anywhere.</p>
+<div class="box"><input id="f" type="file" accept="image/*" multiple>
+<p><label>Longest side <select id="px"><option>1200</option><option selected>1600</option><option>2000</option></select> px</label>
+<label>Quality <select id="q"><option value=".8">Good (0.80)</option><option value=".86" selected>Great (0.86)</option><option value=".92">Max (0.92)</option></select></label>
+<label>Format <select id="fmt"><option value="image/jpeg" selected>JPG (works everywhere)</option><option value="image/webp">WebP (smaller)</option></select></label></p></div>
+<div id="out"></div>
+<p><small>Tip: after downloading, rename each file to what the site expects (photo-2.jpg, photo-4.jpg, photo-6.jpg) and upload it to the <b>photos</b> folder. Photos only ever get shrunk, never enlarged.</small></p>
+<script>
+const out=document.getElementById("out"),kb=n=>n>1048576?(n/1048576).toFixed(1)+" MB":Math.round(n/1024)+" KB";
+document.getElementById("f").onchange=async e=>{out.innerHTML="";
+ for(const file of e.target.files){
+  const row=document.createElement("div");row.className="row";row.textContent="Working on "+file.name+" ...";out.appendChild(row);
+  try{
+   const bmp=await createImageBitmap(file,{imageOrientation:"from-image"});const max=+px.value,sc=Math.min(1,max/Math.max(bmp.width,bmp.height));
+   const w=Math.round(bmp.width*sc),h=Math.round(bmp.height*sc),cv=document.createElement("canvas");cv.width=w;cv.height=h;const cx=cv.getContext("2d");cx.imageSmoothingQuality="high";cx.drawImage(bmp,0,0,w,h);
+   const type=fmt.value,blob=await new Promise(r=>cv.toBlob(r,type,+q.value)),ext=type==="image/webp"?"webp":"jpg",name=file.name.replace(/\.[^.]+$/,"")+"-optimized."+ext;
+   const a=document.createElement("a");a.className="dl";a.href=URL.createObjectURL(blob);a.download=name;a.textContent="Download";
+   row.innerHTML="";const t=document.createElement("div");t.innerHTML="<b>"+file.name+"</b><br><small>"+bmp.width+"x"+bmp.height+" &rarr; "+w+"x"+h+" &nbsp;|&nbsp; "+kb(file.size)+" &rarr; <b>"+kb(blob.size)+"</b></small>";row.append(t,a);
+  }catch(err){row.textContent=file.name+": could not read this file ("+err.message+")"}}};
+</script></body></html>
