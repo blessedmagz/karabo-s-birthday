@@ -19,10 +19,10 @@ Everything personal is in content.js. Photos and videos go in the photos folder:
 - The site already loads photos and videos only when she gets near them, shows a loading screen instantly, caches itself after the first visit, and works again offline.
 
 ## Music
-By default the site plays a gentle original lullaby (made inside the page, nothing to download) and a music-box "Happy Birthday" when she blows out the candles. A small button at the top-right lets her turn it off; it remembers her choice.
+By default the site plays a gentle original lullaby (made inside the page, nothing to download). A small button at the top-right lets her turn it off; it remembers her choice.
 Use YOUR song instead: put an mp3 in a folder called `music` (128 kbps, under ~4 MB) and in content.js set
 `music:{src:"music/our-song.mp3",volume:.6}`.
-Other options: `music:{enabled:false}` turns music off; `hint:"..."` changes the cover line; `chime:false` removes the candle chime.
+Other options: `music:{enabled:false}` turns music off; `hint:"..."` changes the cover line.
 (Only use music you have the rights to share.)
 
 ## Her answers by email
