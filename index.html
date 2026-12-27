@@ -202,6 +202,14 @@ button{touch-action:manipulation}
 #mus.off i{animation:none;transform:scaleY(.22);opacity:.7}@keyframes eq{0%,100%{transform:scaleY(.25)}50%{transform:scaleY(1)}}
 .cv8{font:400 min(1.8*var(--vh1),3*var(--vw1))/1.4 var(--sans);letter-spacing:.04em;color:#cdb2ba;margin-top:calc(var(--u)*2)}
 @media(prefers-reduced-motion:reduce){#mus i{animation:none}#boot svg{animation:none}}
+
+.pol small{display:none}.pol em{margin-bottom:2px}
+.pol .im{background:linear-gradient(110deg,#d6ccbf 30%,#eae2d7 50%,#d6ccbf 70%) 0 0/220% 100%;animation:shim 1.8s linear infinite;color:transparent}
+.pol .im.rdy,.pol .im.miss{animation:none;background:#cfc3b6}.pol .im.miss{color:#7b665c}
+.pol .fn{display:none}.pol .im.miss .fn{display:block}
+.pol video,.pol img{opacity:0;transition:opacity .7s}.pol .im.rdy video,.pol .im.rdy img{opacity:1}
+@keyframes shim{to{background-position:-220% 0}}
+@media(prefers-reduced-motion:reduce){.pol .im{animation:none}}
 </style></head><body>
 <div id="boot"><svg viewBox="0 0 24 24"><path d="M12 21s-8-5.5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.5-8 11-8 11z"/></svg><div>Your surprise is on its way&hellip;</div></div>
 <div id="stage"><div id="fx"></div>
@@ -229,7 +237,8 @@ const mk=(c,h,i)=>{const e=$(h,"scr "+c);e.init=i;S.push(e);return e};
 C.name=String(C.name||"").replace(/^\s*\[+\s*|\s*\]+\s*$/g,"").trim();
 const MC=(C.music&&typeof C.music==="object")?C.music:{src:C.music||""};
 const M=Object.assign({enabled:true,src:"",volume:.6,hint:"Best with the sound on"},MC);
-function loadMedia(n){if(n<2)return;document.querySelectorAll("[data-src]").forEach(e=>{if(e.tagName==="VIDEO")e.preload="metadata";e.src=e.dataset.src;e.removeAttribute("data-src")});if(n>=4)document.querySelectorAll("video").forEach(v=>{v.preload="auto"})}
+function loadMedia(n){if(n<1)return;const els=[...document.querySelectorAll("[data-src]")];if(!els.length)return;const vids=[];els.forEach(e=>{const v=e.tagName==="VIDEO";e.src=e.dataset.src+(v?"#t=0.001":"");e.removeAttribute("data-src");if(v){vids.push(e);e.preload="none"}});vids.forEach((v,i)=>{const go=()=>{v.preload="auto";try{v.load()}catch(e){}};if(i===0)go();else vids[i-1].addEventListener("canplaythrough",go,{once:true});v.addEventListener("error",()=>{const nx=vids[i+1];if(nx&&nx.preload!=="auto"){nx.preload="auto";try{nx.load()}catch(e){}}},{once:true})});
+ /* safety: never let one slow video block the next for more than 12s */vids.forEach((v,i)=>{if(i>0)setTimeout(()=>{if(v.preload!=="auto"){v.preload="auto";try{v.load()}catch(e){}}},12000*i)})}
 const Mus=(function(){
  let ctx=null,master=null,comp=null,cm=null,bus=null,cbus=null,tmr=0,nextT=0,step=0,on=false,duckV=1,el=null,fadeT=0,pref=true,btn=null;
  try{pref=localStorage.getItem("bday-music")!=="off"}catch(e){}
@@ -252,15 +261,17 @@ const Mus=(function(){
  function pump(){const now=ctx.currentTime;while(nextT<now+.35){sched(ctx,bus,nextT,step);nextT+=E;step=(step+1)%64}}
  function ui(show){if(!btn){btn=document.createElement("button");btn.id="mus";btn.setAttribute("aria-label","Music on or off");btn.innerHTML="<span><i></i><i></i><i></i></span>";btn.onclick=()=>api.toggle();document.getElementById("stage").appendChild(btn)}if(show)btn.classList.add("show");btn.classList.toggle("off",!on)}
  async function start(){if(on||!M.enabled||!pref)return;on=true;
-  try{if(M.src){el=new Audio(M.src);el.loop=true;el.volume=0;await el.play();ramp(vol(),2.5)}
-   else{if(!ensure()){on=false;return}await ctx.resume();nextT=ctx.currentTime+.15;step=0;pump();clearInterval(tmr);tmr=setInterval(pump,80);ramp(vol(),3)}
+  const synth=async()=>{if(!ensure()){on=false;return false}await ctx.resume();nextT=ctx.currentTime+.15;step=0;pump();clearInterval(tmr);tmr=setInterval(pump,80);ramp(vol(),3);return true};
+  try{if(M.src){try{el=new Audio(M.src);el.loop=true;el.volume=0;await el.play();ramp(vol(),2.5)}
+    catch(err){console.warn("Your song could not be played ("+M.src+"): check the file name, folder and that it is a real .mp3. Using the built-in music instead.",err);try{el&&el.pause()}catch(_){}el=null;M.src="";M.songFailed=true;if(!await synth())return}}
+   else if(!await synth())return;
    ui(true)}catch(e){on=false;ui(false)}}
  function stop(){on=false;clearInterval(tmr);if(el){ramp(0,.4);const e=el;setTimeout(()=>{if(!on)e.pause()},500)}if(ctx&&!M.src){ramp(0,.5);setTimeout(()=>{if(!on&&ctx)ctx.suspend()},650)}ui(true)}
  async function render(sec){const oc=new OfflineAudioContext(2,44100*sec,44100),m=oc.createGain(),cp=oc.createDynamicsCompressor();cp.threshold.value=-20;cp.ratio.value=3;m.gain.value=M.volume;m.connect(cp);cp.connect(oc.destination);const b=mkBus(oc,m);for(let s=0;s*E<sec;s++)sched(oc,b,.1+s*E,s%64);return (await oc.startRendering()).getChannelData(0)}
  const api={start,stop,
   async toggle(){if(on){pref=false;try{localStorage.setItem("bday-music","off")}catch(e){}stop()}else{pref=true;try{localStorage.removeItem("bday-music")}catch(e){}await start()}ui(true)},
   duck(x){duckV=x;if(on)ramp(vol(),.6)},
-  render,get on(){return on}};
+  render,get on(){return on},get mode(){return el&&!el.paused?"your song":(ctx&&ctx.state==="running"&&!M.src?"built-in lullaby":"silent")},get songFailed(){return !!M.songFailed}};
  document.addEventListener("visibilitychange",()=>{if(document.hidden){if(ctx&&on)ctx.suspend();if(el)el.pause()}else if(on){if(ctx)ctx.resume();if(el)el.play().catch(()=>{})}});
  return api})();
 // 0 cover
@@ -276,7 +287,7 @@ mk("dark m",`<p class="seq" style="font-style:italic;font-size:clamp(20px,calc(5
 mk("dark",`<div class="eye">${C.reasons.eyebrow}</div><h2>${C.reasons.title}</h2><div class="cnt2"></div><div class="rgrid">${C.notes.map((n,i)=>`<button class="flip"><span class="fr"><span class="n">${i+1}</span><span class="ln"></span><span class="tp">${C.reasons.tap}</span></span><span class="bk"><b>${n.t}</b><span>${n.d}</span></span></button>`).join("")}</div><button class="btn pink done" style="display:none">${C.reasons.btn}</button>`,function(){const s=this,f=[...s.querySelectorAll(".flip")],cn=s.querySelector(".cnt2"),dn=s.querySelector(".done");f.forEach(x=>x.classList.remove("open"));dn.style.display="none";const up=()=>{const n=f.filter(x=>x.classList.contains("open")).length;cn.textContent=n+" of "+f.length+" "+C.reasons.count;if(n==f.length)dn.style.display="inline-block"};up();f.forEach(x=>x.onclick=()=>{x.classList.add("open");up()})});
 function reveal(s,sel){s.querySelectorAll(sel).forEach((c,i)=>{c.classList.remove("in");T.push(setTimeout(()=>c.classList.add("in"),300+i*350))})}
 // 3 memories
-mk("dark","<div class='eye'>"+C.mem.eyebrow+"</div><h2>"+C.mem.title+"</h2>"+C.memories.map((m,i)=>`<figure class="pol" style="--r:${(i%2?3:-3)}deg;margin-bottom:36px"><div class="im">${m.f.split("/").pop()}${/\.(mp4|webm|mov|m4v)$/i.test(m.f)?`<video data-src="${m.f}" muted loop playsinline preload="none" aria-label="${m.c}" onerror="this.remove()"></video><span class="snd">&#128263;</span>`:`<img data-src="${m.f}" alt="${m.c}" decoding="async" onerror="this.remove()">`}</div><em>${m.c}</em><small>${m.d}</small></figure>`).join("")+`<div class="box"><div class="bt">${C.mem.boxTitle}</div>${C.mem.boxText.map(t=>`<p>${t}</p>`).join("")}</div><button class="btn ghost">${C.mem.btn}</button>`,function(){const s=this,o=new IntersectionObserver(e=>e.forEach(x=>{const v=x.target.querySelector("video");if(x.isIntersecting){x.target.classList.add("in");if(v&&v.play)v.play().catch(()=>{})}else if(v&&v.pause)v.pause()}),{root:s,threshold:.2});s.querySelectorAll(".pol .im").forEach(im=>{const v=im.querySelector("video");if(v)im.onclick=()=>{v.muted=!v.muted;Mus.duck(v.muted?1:.2);im.querySelector(".snd").innerHTML=v.muted?"&#128263;":"&#128266;";if(v.play)v.play().catch(()=>{})}});s.querySelectorAll(".pol").forEach(p=>{p.classList.remove("in");o.observe(p)})});
+mk("dark","<div class='eye'>"+C.mem.eyebrow+"</div><h2>"+C.mem.title+"</h2>"+C.memories.map((m,i)=>`<figure class="pol" style="--r:${(i%2?3:-3)}deg;margin-bottom:36px"><div class="im"><span class="fn">${m.f.split("/").pop()}</span>${/\.(mp4|webm|mov|m4v)$/i.test(m.f)?`<video data-src="${m.f}" muted loop playsinline preload="none" aria-label="${m.c}" onloadeddata="this.parentNode.classList.add('rdy')" onerror="this.parentNode.classList.add('miss');this.remove()"></video><span class="snd">&#128263;</span>`:`<img data-src="${m.f}" alt="${m.c}" decoding="async" onload="this.parentNode.classList.add('rdy')" onerror="this.parentNode.classList.add('miss');this.remove()">`}</div><em>${m.c}</em></figure>`).join("")+`<div class="box"><div class="bt">${C.mem.boxTitle}</div>${C.mem.boxText.map(t=>`<p>${t}</p>`).join("")}</div><button class="btn ghost">${C.mem.btn}</button>`,function(){const s=this,o=new IntersectionObserver(e=>e.forEach(x=>{const v=x.target.querySelector("video");if(x.isIntersecting){x.target.classList.add("in");if(v&&v.play)v.play().catch(()=>{})}else if(v&&v.pause)v.pause()}),{root:s,threshold:.2});s.querySelectorAll(".pol .im").forEach(im=>{const v=im.querySelector("video");if(v)im.onclick=()=>{v.muted=!v.muted;Mus.duck(v.muted?1:.2);im.querySelector(".snd").innerHTML=v.muted?"&#128263;":"&#128266;";if(v.play)v.play().catch(()=>{})}});s.querySelectorAll(".pol").forEach(p=>{p.classList.remove("in");o.observe(p)})});
 // wait
 mk("dark m pet",`<p class="wt">${C.wait}</p>`,()=>{T.push(setTimeout(nx,3800))});
 // 4 cake
