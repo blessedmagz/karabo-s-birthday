@@ -240,8 +240,8 @@ const M=Object.assign({enabled:true,src:"",volume:.6,hint:"Best with the sound o
 function loadMedia(n){if(n<1)return;const els=[...document.querySelectorAll("[data-src]")];if(!els.length)return;const vids=[];els.forEach(e=>{const v=e.tagName==="VIDEO";e.src=e.dataset.src+(v?"#t=0.001":"");e.removeAttribute("data-src");if(v){vids.push(e);e.preload="none"}});vids.forEach((v,i)=>{const go=()=>{v.preload="auto";try{v.load()}catch(e){}};if(i===0)go();else vids[i-1].addEventListener("canplaythrough",go,{once:true});v.addEventListener("error",()=>{const nx=vids[i+1];if(nx&&nx.preload!=="auto"){nx.preload="auto";try{nx.load()}catch(e){}}},{once:true})});
  /* safety: never let one slow video block the next for more than 12s */vids.forEach((v,i)=>{if(i>0)setTimeout(()=>{if(v.preload!=="auto"){v.preload="auto";try{v.load()}catch(e){}}},12000*i)})}
 const Mus=(function(){
- let ctx=null,master=null,comp=null,cm=null,bus=null,cbus=null,tmr=0,nextT=0,step=0,on=false,duckV=1,el=null,fadeT=0,pref=true,btn=null;
- try{pref=localStorage.getItem("bday-music")!=="off"}catch(e){}
+ const dbg={};let ctx=null,master=null,comp=null,cm=null,bus=null,cbus=null,tmr=0,nextT=0,step=0,on=false,duckV=1,el=null,fadeT=0,pref=true,btn=null;
+ try{pref=sessionStorage.getItem("bday-music")!=="off"}catch(e){}
  const E=60/62/2,mtof=m=>440*Math.pow(2,(m-69)/12);
  const BARS=[[48,[60,64,67,72],[55,60,64],[76,74]],[43,[62,67,71,74],[55,59,62],[71,74]],[45,[60,64,69,72],[57,60,64],[72,76]],[41,[60,65,69,72],[53,57,60],[69,72]],
   [48,[60,64,67,72],[55,60,64],[76,79]],[43,[62,67,71,74],[55,59,62],[74,71]],[41,[60,65,69,72],[53,57,60],[72,69]],[43,[62,67,71,74],[55,59,62],[71,74]]];
@@ -260,20 +260,21 @@ const Mus=(function(){
   if(el){clearInterval(fadeT);fadeT=setInterval(()=>{const d=v-el.volume;if(Math.abs(d)<.02){el.volume=Math.max(0,Math.min(1,v));clearInterval(fadeT)}else el.volume=Math.max(0,Math.min(1,el.volume+d*.12))},50)}}
  function pump(){const now=ctx.currentTime;while(nextT<now+.35){sched(ctx,bus,nextT,step);nextT+=E;step=(step+1)%64}}
  function ui(show){if(!btn){btn=document.createElement("button");btn.id="mus";btn.setAttribute("aria-label","Music on or off");btn.innerHTML="<span><i></i><i></i><i></i></span>";btn.onclick=()=>api.toggle();document.getElementById("stage").appendChild(btn)}if(show)btn.classList.add("show");btn.classList.toggle("off",!on)}
- async function start(){if(on||!M.enabled||!pref)return;on=true;
+ async function start(){if(on||!M.enabled)return;if(!pref){ui(true);return}on=true;
   const synth=async()=>{if(!ensure()){on=false;return false}await ctx.resume();nextT=ctx.currentTime+.15;step=0;pump();clearInterval(tmr);tmr=setInterval(pump,80);ramp(vol(),3);return true};
   try{if(M.src){try{el=new Audio(M.src);el.loop=true;el.volume=0;await el.play();ramp(vol(),2.5)}
-    catch(err){console.warn("Your song could not be played ("+M.src+"): check the file name, folder and that it is a real .mp3. Using the built-in music instead.",err);try{el&&el.pause()}catch(_){}el=null;M.src="";M.songFailed=true;if(!await synth())return}}
+    catch(err){dbg.songErr=(err&&err.name||"")+": "+(err&&err.message||err);console.warn("Your song could not be played ("+M.src+"): check the file name, folder and that it is a real .mp3. Using the built-in music instead.",err);try{el&&el.pause()}catch(_){}el=null;M.src="";M.songFailed=true;if(!await synth())return}}
    else if(!await synth())return;
-   ui(true)}catch(e){on=false;ui(false)}}
+   ui(true)}catch(e){dbg.err=(e&&e.name||"")+": "+(e&&e.message||e);on=false;ui(false)}}
  function stop(){on=false;clearInterval(tmr);if(el){ramp(0,.4);const e=el;setTimeout(()=>{if(!on)e.pause()},500)}if(ctx&&!M.src){ramp(0,.5);setTimeout(()=>{if(!on&&ctx)ctx.suspend()},650)}ui(true)}
  async function render(sec){const oc=new OfflineAudioContext(2,44100*sec,44100),m=oc.createGain(),cp=oc.createDynamicsCompressor();cp.threshold.value=-20;cp.ratio.value=3;m.gain.value=M.volume;m.connect(cp);cp.connect(oc.destination);const b=mkBus(oc,m);for(let s=0;s*E<sec;s++)sched(oc,b,.1+s*E,s%64);return (await oc.startRendering()).getChannelData(0)}
  const api={start,stop,
-  async toggle(){if(on){pref=false;try{localStorage.setItem("bday-music","off")}catch(e){}stop()}else{pref=true;try{localStorage.removeItem("bday-music")}catch(e){}await start()}ui(true)},
+  async toggle(){if(on){pref=false;try{sessionStorage.setItem("bday-music","off")}catch(e){}stop()}else{pref=true;try{sessionStorage.removeItem("bday-music")}catch(e){}await start()}ui(true)},
   duck(x){duckV=x;if(on)ramp(vol(),.6)},
-  render,get on(){return on},get mode(){return el&&!el.paused?"your song":(ctx&&ctx.state==="running"&&!M.src?"built-in lullaby":"silent")},get songFailed(){return !!M.songFailed}};
+  render,info(){return{version:"2026-12-27a",on,pref,enabled:M.enabled,src:M.src||"(built-in lullaby)",songFailed:!!M.songFailed,songErr:dbg.songErr||"-",err:dbg.err||"-",songVolume:el?+el.volume.toFixed(2):"-",songState:el?(el.paused?"paused":"playing")+" ready="+el.readyState+" err="+(el.error?el.error.code+" "+el.error.message:"none")+" t="+el.currentTime.toFixed(1):"-",ctx:ctx?ctx.state:"-"}},get on(){return on},get mode(){return el&&!el.paused?"your song":(ctx&&ctx.state==="running"&&!M.src?"built-in lullaby":"silent")},get songFailed(){return !!M.songFailed}};
  document.addEventListener("visibilitychange",()=>{if(document.hidden){if(ctx&&on)ctx.suspend();if(el)el.pause()}else if(on){if(ctx)ctx.resume();if(el)el.play().catch(()=>{})}});
  return api})();
+if(/[?&]debug/.test(location.search)){const d=document.createElement("pre");d.style.cssText="position:absolute;left:6px;right:6px;bottom:6px;z-index:200;margin:0;padding:8px 10px;background:rgba(0,0,0,.82);color:#9fe8a8;font:11px/1.45 monospace;white-space:pre-wrap;border-radius:8px;pointer-events:none";document.getElementById("stage").appendChild(d);setInterval(()=>{const i=Mus.info();d.textContent=Object.keys(i).map(k=>k+": "+i[k]).join("\n")+"\ncontent.music: "+JSON.stringify(C.music)},600)}
 // 0 cover
 mk("dark m",`<div class="col cv"><p class="cv1 seq"><i>${C.cover.line}</i></p><div class="cv2 seq">${C.cover.eyebrow}</div><h1 class="cv3 seq">${C.name}</h1><div class="cv4 seq">${C.cover.nick}</div><button class="btn pink cv5 seq" id="b00">${C.cover.btn} &#9829;</button><div class="cv6 seq"><svg viewBox="0 0 24 24" width="100%" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9l7 7 7-7"/></svg></div><div class="cv7 seq">${C.cover.foot}</div>${M.enabled?`<div class="cv8 seq">&#9835;&nbsp; ${M.hint}</div>`:""}</div>`,function(){stag(this,700);fitCol(this)});
 // 1 intro
